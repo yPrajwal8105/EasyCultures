@@ -1,0 +1,11 @@
+backend/data/
+backend/target/
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+.DS_Store
+.github/modernize/.runtime/

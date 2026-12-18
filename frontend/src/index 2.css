@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap');
+
+:root { font-family:'DM Sans',sans-serif; color:#263128; background:#f4f6f2; font-synthesis:none; text-rendering:optimizeLegibility; }
+* { box-sizing:border-box; }
+body { margin:0; min-width:320px; min-height:100vh; }
+button,input,select { font:inherit; }
+button { cursor:pointer; }
+.app-shell { min-height:100vh; display:flex; background:#f5f7f3; }
+.sidebar { position:fixed; inset:0 auto 0 0; width:238px; background:#fff; border-right:1px solid #e7ebe4; display:flex; flex-direction:column; z-index:20; }
+.brand { height:76px; display:flex; align-items:center; gap:10px; padding:0 22px; font:700 19px 'Manrope',sans-serif; color:#1f3a27; }
+.brand-mark { width:36px; height:36px; border-radius:10px; background:#2f7d4d; color:white; display:grid; place-items:center; box-shadow:0 7px 18px rgba(47,125,77,.18); }
+.nav-label { color:#adb5aa; font-size:10px; letter-spacing:1.4px; font-weight:700; padding:11px 24px 8px; }
+.sidebar nav { display:flex; flex-direction:column; gap:3px; padding:0 12px; }
+.nav-item { width:100%; height:42px; border:0; background:transparent; border-radius:8px; display:flex; align-items:center; gap:12px; padding:0 12px; color:#748075; font-size:13px; text-align:left; }
+.nav-item:hover { background:#f6f8f4; color:#42634d; }
+.nav-item.active { background:#edf5ef; color:#32744b; font-weight:700; }
+.nav-item.active svg { stroke-width:2.3; }
+.settings { margin:auto 12px 10px; width:calc(100% - 24px); }
+.profile { height:68px; border-top:1px solid #edf0ea; display:flex; align-items:center; gap:9px; padding:0 17px; }
+.profile .avatar { width:34px; height:34px; border-radius:50%; background:#e4b77e; color:white; display:grid; place-items:center; font-size:11px; font-weight:700; }
+.profile div:nth-child(2) { display:flex; flex-direction:column; flex:1; }
+.profile strong { font-size:12px; } .profile small { color:#9aa397; font-size:10px; }
+main { width:calc(100% - 238px); margin-left:238px; min-height:100vh; }
+.topbar { height:76px; background:#fff; border-bottom:1px solid #e7ebe4; display:flex; align-items:center; justify-content:space-between; padding:0 34px; position:sticky; top:0; z-index:10; }
+.search { width:min(380px,38vw); height:40px; border:1px solid #e5e9e2; border-radius:8px; display:flex; align-items:center; gap:9px; padding:0 12px; color:#98a096; background:#fcfdfa; }
+.search input { border:0; outline:0; background:transparent; width:100%; font-size:12px; }
+.top-actions { display:flex; align-items:center; gap:10px; }
+.icon-btn { width:38px;height:38px;border:1px solid #e7ebe4;border-radius:8px;background:white;color:#758176;position:relative;display:grid;place-items:center; }
+.icon-btn i { position:absolute;width:6px;height:6px;border-radius:50%;background:#dc8a64;right:8px;top:7px;border:1px solid white; }
+.new-button { height:40px;border:0;border-radius:8px;background:#347a50;color:white;padding:0 15px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:8px;box-shadow:0 5px 14px rgba(52,122,80,.16); }
+.content { max-width:1320px; margin:auto; padding:29px 34px 45px; }
+.page-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; }
+.eyebrow,.panel-kicker { margin:0 0 5px; color:#91a094; font-size:9px; letter-spacing:1.25px; font-weight:700; }
+.page-heading h1 { margin:0;font:700 25px 'Manrope',sans-serif;color:#26372b; }
+.outline-button { height:38px;border:1px solid #dde4da;border-radius:8px;background:white;color:#687568;padding:0 12px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px; }
+.stats-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px; }
+.stat-card { height:112px;background:white;border:1px solid #edf0ea;border-radius:10px;padding:20px;display:flex;align-items:flex-start;gap:12px; }
+.stat-icon { width:38px;height:38px;border-radius:9px;display:grid;place-items:center; }
+.stat-icon.green { background:#edf6ef;color:#57936b}.stat-icon.blue{background:#edf4f6;color:#669aa0}.stat-icon.amber{background:#f7f1e7;color:#b08a50}.stat-icon.violet{background:#f1eff6;color:#81759d}
+.stat-card div:last-child { display:grid;grid-template-columns:auto auto;align-items:end;flex:1; }
+.stat-card p { grid-column:1/-1;margin:1px 0 8px;color:#899286;font-size:11px; }
+.stat-card strong { font:700 25px 'Manrope',sans-serif;color:#29372d; }
+.stat-card small { grid-column:1/-1;margin-top:4px;color:#99a398;font-size:9px; }
+.dashboard-grid { display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,.75fr);gap:14px;margin-bottom:14px; }
+.panel { background:white;border:1px solid #edf0ea;border-radius:10px; }
+.performance,.hormone { height:314px;padding:19px 20px; }
+.panel-head { display:flex;justify-content:space-between;align-items:flex-start; }
+.panel-head h3 { margin:0;font:700 14px 'Manrope',sans-serif;color:#3a473d; }
+.panel-head select { border:1px solid #e5e9e2;border-radius:7px;height:34px;padding:0 9px;background:white;color:#7d877d;font-size:10px; }
+.legend { display:flex;justify-content:flex-end;gap:16px;margin:-11px 4px 5px;font-size:9px;color:#899288; }
+.dot { display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}.dot.green{background:#73b98c}.dot.blue{background:#58a7a0}.dot.orange{background:#dfad67}
+.chart { height:220px; }.hormone-chart{height:225px;margin-top:8px}.dots{border:0;background:transparent;color:#9da59b;letter-spacing:2px}
+.recent { overflow:hidden; }.recent .panel-head{padding:18px 20px 14px}.text-button{border:0;background:transparent;color:#4d8061;font-size:10px;font-weight:700;display:flex;align-items:center;gap:4px}
+table { width:100%;border-collapse:collapse;font-size:11px } th{text-align:left;color:#9aa49a;font-size:9px;font-weight:600;padding:10px 20px;background:#fafbF8;border-top:1px solid #edf0ea;border-bottom:1px solid #edf0ea} td{padding:10px 20px;border-bottom:1px solid #f0f2ed;color:#788278}.plant-cell{display:flex;align-items:center;gap:9px}.plant-icon{width:28px;height:28px;border-radius:7px;background:#edf5ef;color:#5d9671;display:grid;place-items:center}.plant-cell em{font-style:italic;color:#536156;font-weight:600}
+.status { display:inline-flex;align-items:center;gap:5px;border-radius:12px;padding:4px 8px;font-size:9px}.status i{width:5px;height:5px;border-radius:50%}.status.analyzing{background:#edf3f5;color:#64848a}.status.analyzing i{background:#78a0a6}.status.validated{background:#edf6ef;color:#62866d}.status.validated i{background:#67a078}.status.complete{background:#f1f0f7;color:#7d7894}.status.complete i{background:#9993ae}.row-button{border:0;background:transparent;color:#4c8060;font-size:10px;font-weight:700}
+.modal-backdrop { position:fixed;inset:0;background:rgba(27,39,30,.28);z-index:50;display:grid;place-items:center;backdrop-filter:blur(3px); }.modal{width:min(560px,calc(100vw - 32px));background:white;border-radius:13px;padding:22px;box-shadow:0 24px 70px rgba(38,55,43,.22)}.modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px}.modal-head h2{margin:0;font:700 20px 'Manrope',sans-serif}.close{border:0;background:#f3f5f1;border-radius:50%;width:30px;height:30px;font-size:20px;color:#7e887e}.modal label{display:flex;flex-direction:column;gap:7px;color:#687368;font-size:11px;font-weight:600;margin-bottom:14px}.modal label small{color:#adb5aa}.modal input,.modal select{height:42px;border:1px solid #dde4da;border-radius:8px;padding:0 11px;outline:none;color:#4d5950}.modal input:focus,.modal select:focus{border-color:#79a98a;box-shadow:0 0 0 3px #edf5ef}.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}.toast{position:fixed;right:24px;bottom:24px;z-index:60;background:#284f36;color:white;border-radius:9px;padding:12px 15px;display:flex;align-items:center;gap:8px;font-size:12px;box-shadow:0 12px 30px rgba(40,79,54,.24)}
+.empty-state{height:420px;border:1px dashed #dce4d8;border-radius:12px;background:white;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#7d887f}.empty-icon{width:58px;height:58px;border-radius:50%;background:#edf5ef;color:#4d815d;display:grid;place-items:center}.empty-state h2{margin:14px 0 6px;font:700 18px 'Manrope',sans-serif;color:#38473b}.empty-state p{max-width:420px;margin:0 0 18px;font-size:12px}
+@media(max-width:1100px){.stats-grid{grid-template-columns:repeat(2,1fr)}.dashboard-grid{grid-template-columns:1fr}.hormone{display:none}}
+@media(max-width:760px){.sidebar{width:68px}.brand{padding:0 16px}.brand span,.nav-label,.nav-item span,.profile div:nth-child(2),.profile svg{display:none}.sidebar nav{padding:0 9px}.nav-item{justify-content:center;padding:0}.settings{margin-left:9px;margin-right:9px;width:50px}.profile{justify-content:center;padding:0}.profile .avatar{margin:0}main{width:calc(100% - 68px);margin-left:68px}.topbar{padding:0 16px}.search{width:55%}.content{padding:22px 16px}.stats-grid{grid-template-columns:1fr 1fr}.stat-card{padding:14px}.recent{overflow-x:auto}.recent table{min-width:700px}}
