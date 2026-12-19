@@ -1014,10 +1014,9 @@ class RagPipelineV2Tests(ProviderEnvironmentTestCase):
         self.assertEqual(evidence["abstract_excerpts"][0]["quote"], PAPER["abstract"])
         self.assertEqual(len(evidence["full_text_excerpts"]), 10)
         self.assertTrue(all(len(item["quote"]) > 520 for item in evidence["full_text_excerpts"]))
-        self.assertEqual(
-            evidence["structured_extraction"]["culture_medium"]["supporting_passages"][0]["source_passage"],
-            "MS medium was used.",
-        )
+        self.assertEqual(evidence["structured_extraction"]["culture_medium"]["basal_medium"], "MS")
+        self.assertNotIn("supporting_passages", evidence["structured_extraction"]["culture_medium"])
+        self.assertNotIn("source_passage", evidence["structured_extraction"]["plant_growth_regulators"][0])
         self.assertEqual(len(evidence["structured_extraction"]["plant_growth_regulators"]), 1)
 
     def test_local_synthesis_can_report_an_evidence_gap_without_fabricated_citations(self):
@@ -1260,7 +1259,7 @@ class RagPipelineV2Tests(ProviderEnvironmentTestCase):
             "base_url": "http://127.0.0.1:11434",
             "provider": "ollama",
         }
-        with patch("rag_synthesis.httpx.AsyncClient", return_value=client), patch(
+        with patch("rag_synthesis.httpx.AsyncClient", return_value=client) as async_client, patch(
             "rag_synthesis._materialize_ollama_citations",
             side_effect=lambda payload, _sources, _paper_ids, _stage: payload,
         ), patch(
@@ -1286,7 +1285,12 @@ class RagPipelineV2Tests(ProviderEnvironmentTestCase):
 
         self.assertEqual(result["summary"], "Corrected and verified.")
         self.assertEqual(client.post.await_count, 2)
+        self.assertEqual(async_client.call_count, 2)
+        self.assertTrue(
+            all(call.kwargs["timeout"].read == 300 for call in async_client.call_args_list)
+        )
         first_request = client.post.await_args_list[0].kwargs["json"]
+        self.assertEqual(first_request["options"]["num_predict"], 1000)
         self.assertEqual(
             client.post.await_args_list[0].args[0],
             "http://127.0.0.1:11434/api/chat",

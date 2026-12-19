@@ -672,6 +672,17 @@ def assistant_reference(paper: dict) -> dict:
 
 def _compact_evidence_for_llm(papers: list[dict], *, for_local_model: bool = False) -> list[dict]:
     """Prepare model context, preserving all selected evidence for local inference."""
+    def remove_copied_source_text(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                key: remove_copied_source_text(item)
+                for key, item in value.items()
+                if key not in ("source_passage", "supporting_passages")
+            }
+        if isinstance(value, list):
+            return [remove_copied_source_text(item) for item in value]
+        return value
+
     evidence = []
     for paper in papers:
         abs_excerpts = [
@@ -697,6 +708,7 @@ def _compact_evidence_for_llm(papers: list[dict], *, for_local_model: bool = Fal
                     for passage in paper.get("evidence_passages", [])
                     if isinstance(passage, dict) and passage.get("section") == "Abstract"
                 ]
+            structured_extraction = remove_copied_source_text(structured_extraction)
 
         paper_evidence = {
             "id": paper_identifier(paper),
@@ -1218,7 +1230,7 @@ async def _generate_synthesis_with_provider(
     timeout = (
         150 if provider["provider"] == "cloudflare"
         else 110 if is_ollama_cloud
-        else 85 if is_local_ollama
+        else 300 if is_local_ollama
         else 90 if provider["provider"] == "mistral"
         else 95
     )
@@ -1228,7 +1240,7 @@ async def _generate_synthesis_with_provider(
         else timeout
     )
     max_tokens = (
-        1600 if is_local_ollama
+        1000 if is_local_ollama
         else 5000 if is_ollama_cloud
         else 6500 if provider["provider"] == "cloudflare"
         else 5000
@@ -1271,7 +1283,7 @@ async def _generate_synthesis_with_provider(
     if is_local_ollama:
         prompt_chars = sum(len(message["content"]) for message in messages)
         prompt_chars += len(json.dumps(ollama_schema))
-        estimated_context_tokens = (prompt_chars + 1) // 2 + max_tokens + 2048
+        estimated_context_tokens = (prompt_chars * 2) // 5 + max_tokens + 4096
         local_num_ctx = min(
             65536,
             max(8192, ((estimated_context_tokens + 4095) // 4096) * 4096),
@@ -1308,7 +1320,7 @@ async def _generate_synthesis_with_provider(
                     "options": {
                         "temperature": 0.1,
                         "num_predict": max_tokens + attempt * 200,
-                                "num_ctx": local_num_ctx if is_local_ollama else 16384,
+                        "num_ctx": local_num_ctx if is_local_ollama else 16384,
                     },
                 }
                 if is_local_ollama:
