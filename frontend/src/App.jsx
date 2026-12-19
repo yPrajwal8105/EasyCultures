@@ -11,9 +11,10 @@ import {
 
 import AIResearchAssistant from './AIResearchAssistant.jsx'
 
-const API_URL = 'http://localhost:8080/api/research-projects'
-const LITERATURE_URL = 'http://localhost:8000/literature/search'
-const LOCAL_DEMO_MODE = import.meta.env.DEV && import.meta.env.VITE_EASYCULTURES_DEMO_MODE !== 'false'
+const API_URL = '/api/research-projects'
+const ACCOUNT_REQUESTS_URL = '/api/auth/account-requests'
+const LITERATURE_URL = '/literature/search'
+const LOCAL_DEMO_MODE = import.meta.env.DEV && import.meta.env.VITE_EASYCULTURES_DEMO_MODE === 'true'
 const LOCAL_DEMO_AUTH = LOCAL_DEMO_MODE
   ? { username: 'local-demo', role: 'RESEARCHER', localDemo: true }
   : null
@@ -116,22 +117,27 @@ function getPaperId(paper) {
 }
 
 async function registerAccount(username, password, requestedRole) {
-  const response = await fetch('http://localhost:8080/api/auth/register', {
+  const response = await fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password, requestedRole }),
   })
   if (!response.ok) {
     let detail = 'Could not create your account.'
+    if (response.status === 409) {
+      detail = 'That username is already in use. Sign in if it is your account, or choose another username to request Authority access.'
+    }
     const responseText = await response.text()
-    try {
-      const body = JSON.parse(responseText)
-      detail = body.detail || body.message || body.error || detail
-    } catch {
-      if (responseText) detail = responseText
+    if (response.status !== 409) {
+      try {
+        const body = JSON.parse(responseText)
+        detail = body.detail || body.message || body.error || detail
+      } catch {
+        if (responseText) detail = responseText
+      }
     }
     if (response.status === 401 || response.status === 403) {
-      detail = 'The server is not allowing account registration. Restart the backend with the latest EasyCultures code.'
+      detail = 'The server is not allowing account registration. Restart the backend with the latest Cultures Made Easy code.'
     }
     throw new Error(detail)
   }
@@ -210,7 +216,7 @@ function authHeaders(auth, headers = {}) {
 
 function friendlyErrorMessage(error) {
   if (error instanceof TypeError && error.message === 'Failed to fetch') {
-    return 'Cannot reach the EasyCultures backend at http://localhost:8080. Start the backend, then try again.'
+    return 'Cannot reach the Cultures Made Easy backend. Check that the backend service is running, then try again.'
   }
   return error.message
 }
@@ -270,7 +276,7 @@ function downloadReport(project) {
     project.approvalStatus === 'APPROVED'
       ? `> Status: APPROVED by ${project.reviewedBy || 'a research authority'} on ${project.reviewedAt ? new Date(project.reviewedAt).toLocaleDateString() : 'date not recorded'}. This approval applies to the submitted record.`
       : `> Status: ${project.approvalStatus || 'DRAFT'}. This is not approved research and must not be presented as validated.`,
-    '> EasyCultures does not publish to a journal.',
+    '> Cultures Made Easy does not publish to a journal.',
   ].join('\n')
   const filename = `${project.species || 'plant-research'}-report`
     .toLowerCase()
@@ -287,6 +293,7 @@ function downloadReport(project) {
 function App() {
   const [auth, setAuth] = useState(LOCAL_DEMO_AUTH)
   const [projects, setProjects] = useState([])
+  const [accountRequests, setAccountRequests] = useState([])
   const [screen, setScreen] = useState('list')
   const [activeView, setActiveView] = useState('Dashboard')
   const [projectId, setProjectId] = useState(null)
@@ -313,6 +320,23 @@ function App() {
       })
       .finally(() => {
         if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [auth])
+
+  useEffect(() => {
+    if (auth?.role !== 'REVIEWER') return undefined
+    let active = true
+    fetch(ACCOUNT_REQUESTS_URL, { headers: authHeaders(auth) })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load Authority account requests.')
+        return response.json()
+      })
+      .then((data) => {
+        if (active) setAccountRequests(data)
+      })
+      .catch((loadError) => {
+        if (active) setError(`${loadError.message} Check that the backend is running.`)
       })
     return () => { active = false }
   }, [auth])
@@ -510,6 +534,37 @@ function App() {
     }
   }
 
+  async function decideAccountRequest(username, decision, comments = '') {
+    setError('')
+    try {
+      const body = decision === 'reject' ? JSON.stringify({ comments }) : undefined
+      const response = await fetch(
+        `${ACCOUNT_REQUESTS_URL}/${encodeURIComponent(username)}/${decision}`,
+        {
+          method: 'POST',
+          headers: authHeaders(auth, body ? { 'Content-Type': 'application/json' } : {}),
+          body,
+        },
+      )
+      if (!response.ok) throw new Error(`Could not ${decision} this Authority account request.`)
+      const updatedRequest = await response.json()
+      setAccountRequests((current) => current.filter((request) => request.username !== updatedRequest.username))
+      setNotice(decision === 'approve'
+        ? `${updatedRequest.username} can now sign in as an Authority.`
+        : `Authority account request from ${updatedRequest.username} was rejected.`)
+    } catch (requestError) {
+      setError(`${requestError.message} Please try again.`)
+    }
+  }
+
+  function approveAccountRequest(username) {
+    return decideAccountRequest(username, 'approve')
+  }
+
+  function rejectAccountRequest(username, comments) {
+    return decideAccountRequest(username, 'reject', comments)
+  }
+
   async function getReviewHistory(project) {
     const response = await fetch(`${API_URL}/${project.id}/review-history`, { headers: authHeaders(auth) })
     if (!response.ok) throw new Error('Could not load the review history.')
@@ -524,15 +579,19 @@ function App() {
   const isReviewQueue = activeView === 'Review queue'
   const isStudyRecords = activeView === 'Study records'
 
-  async function signIn(event, username, password) {
+  async function signIn(event, username, password, requestedRole) {
     event.preventDefault()
     setError('')
     try {
-      const response = await fetch('http://localhost:8080/api/session', {
+      const response = await fetch('/api/session', {
         headers: { Authorization: `Basic ${btoa(`${username}:${password}`)}` },
       })
       if (!response.ok) throw new Error('Sign-in failed. Check your username and password.')
       const account = await response.json()
+      if (account.role !== requestedRole) {
+        throw new Error(`This account belongs to the ${roleLabel(account.role)} workspace. Choose ${roleLabel(account.role)} to sign in.`)
+      }
+      setAccountRequests([])
       setAuth({ username: account.username, password, role: account.role })
       setActiveView('Dashboard')
       setScreen('list')
@@ -558,7 +617,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><Leaf size={21} /></div>
-          <span>EasyCultures</span>
+          <span>Cultures Made Easy</span>
         </div>
         <p className="nav-label">YOUR WORKSPACE</p>
         <nav aria-label="Main navigation">
@@ -577,7 +636,7 @@ function App() {
           <strong>{roleLabel(auth.role)} workspace</strong>
           <p>{auth.localDemo ? 'Local demo data is separate from signed-in accounts.' : roleDescription(auth.role)}</p>
           {!auth.localDemo && (
-            <button className="sign-out-button" onClick={() => { setAuth(null); setProjects([]); setActiveView('Dashboard'); setError('') }}>Sign out</button>
+            <button className="sign-out-button" onClick={() => { setAuth(null); setProjects([]); setAccountRequests([]); setActiveView('Dashboard'); setError('') }}>Sign out</button>
           )}
         </div>
       </aside>
@@ -649,6 +708,7 @@ function App() {
               ) : isDashboard ? (
                 <Dashboard
                   projects={projects}
+                  accountRequests={accountRequests}
                   onNew={startProject}
                   onEdit={auth.role === 'STUDENT'
                     ? () => navigateTo('Study records')
@@ -656,6 +716,8 @@ function App() {
                       ? () => navigateTo('Review queue')
                       : (project) => ['DRAFT', 'REJECTED'].includes(project.approvalStatus) ? editProject(project) : navigateTo('My research')}
                   role={auth.role}
+                  onApproveAccountRequest={approveAccountRequest}
+                  onRejectAccountRequest={rejectAccountRequest}
                 />
               ) : isLearnExplore ? (
                 <LearnExplore
@@ -742,8 +804,10 @@ function LoginScreen({ onSignIn, onRegister, error }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [selectedRole, setSelectedRole] = useState('RESEARCHER')
   const [requestedRole, setRequestedRole] = useState('RESEARCHER')
   const [accountCreated, setAccountCreated] = useState(false)
+  const [registrationResult, setRegistrationResult] = useState(null)
   const [formError, setFormError] = useState('')
 
   async function submitRegistration(event) {
@@ -754,7 +818,8 @@ function LoginScreen({ onSignIn, onRegister, error }) {
       return
     }
     try {
-      await onRegister(username, password, requestedRole)
+      const result = await onRegister(username, password, requestedRole)
+      setRegistrationResult(result)
       setAccountCreated(true)
       setPassword('')
       setConfirmPassword('')
@@ -766,33 +831,50 @@ function LoginScreen({ onSignIn, onRegister, error }) {
   return (
     <main className="login-page">
       <div className="login-card">
-        <div className="login-brand"><span className="brand-mark"><Leaf size={21} /></span><strong>EasyCultures</strong></div>
+        <div className="login-brand"><span className="brand-mark"><Leaf size={21} /></span><strong>Cultures Made Easy</strong></div>
         <p className="eyebrow">SECURE RESEARCH WORKSPACE</p>
         {mode === 'login' ? (
-          <form onSubmit={(event) => onSignIn(event, username, password)}>
+          <form onSubmit={(event) => onSignIn(event, username, password, selectedRole)}>
             <h1>Sign in to continue</h1>
-            <p className="login-description">Use your account. Your role determines which workspace and actions are available.</p>
+            <p className="login-description">To add or edit plant details, sign in as a Researcher. Choose Authority to review submissions; your account permissions are verified by the server.</p>
             {error && <div className="error-message" role="alert">{error}</div>}
+            <div className="role-picker" role="group" aria-label="Choose a sign-in workspace">
+              {[
+                { role: 'RESEARCHER', label: 'Researcher', description: 'Record and submit plant findings.' },
+                { role: 'REVIEWER', label: 'Authority', description: 'Review submissions and approve research.' },
+              ].map(({ role, label, description }) => (
+                <button
+                  key={role}
+                  type="button"
+                  className={`role-option ${selectedRole === role ? 'selected' : ''}`}
+                  aria-pressed={selectedRole === role}
+                  onClick={() => setSelectedRole(role)}
+                >
+                  <strong>{label}</strong>
+                  <span>{description}</span>
+                </button>
+              ))}
+            </div>
             <label className="login-field">Username
               <input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
             </label>
             <label className="login-field">Password
               <input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
-            <button type="submit" className="primary-button login-submit">Sign in</button>
-            <p className="login-security-note">New here? Create a Researcher or Student account and sign in right away.</p>
+            <button type="submit" className="primary-button login-submit">Sign in as {roleLabel(selectedRole)}</button>
+            <p className="login-security-note">Researcher accounts are available immediately for manual plant entry. Authority access requires approval.</p>
             <button className="login-link" type="button" onClick={() => { setMode('register'); setFormError(''); setAccountCreated(false) }}>Create an account</button>
           </form>
         ) : (
           <form onSubmit={submitRegistration}>
             <h1>Create an account</h1>
-            <p className="login-description">Choose Researcher or Student. Your account is ready to use as soon as it is created.</p>
+            <p className="login-description">Researcher accounts are ready immediately. Authority accounts require approval by an existing Authority.</p>
             {accountCreated ? (
               <div className="registration-success" role="status">
                 <CheckCircle2 size={22} />
-                <strong>Account created</strong>
-                <p>Your account is ready. Sign in with your username and password.</p>
-                <button className="login-link" type="button" onClick={() => { setMode('login'); setFormError(''); setAccountCreated(false) }}>Back to sign in</button>
+                <strong>{registrationResult?.status === 'PENDING' ? 'Authority request submitted' : 'Account created'}</strong>
+                <p>{registrationResult?.message || 'Your account is ready. Sign in with your username and password.'}</p>
+                <button className="login-link" type="button" onClick={() => { setMode('login'); setFormError(''); setAccountCreated(false); setRegistrationResult(null) }}>Back to sign in</button>
               </div>
             ) : (
               <>
@@ -800,7 +882,7 @@ function LoginScreen({ onSignIn, onRegister, error }) {
                 <label className="login-field">Account type
                   <select value={requestedRole} onChange={(event) => setRequestedRole(event.target.value)}>
                     <option value="RESEARCHER">Researcher — add and submit findings</option>
-                    <option value="STUDENT">Student — study approved findings</option>
+                    <option value="REVIEWER">Authority — requires approval</option>
                   </select>
                 </label>
                 <label className="login-field">Username
@@ -823,7 +905,27 @@ function LoginScreen({ onSignIn, onRegister, error }) {
   )
 }
 
-function Dashboard({ projects, onNew, onEdit, role }) {
+function Dashboard({
+  projects,
+  accountRequests,
+  onNew,
+  onEdit,
+  role,
+  onApproveAccountRequest,
+  onRejectAccountRequest,
+}) {
+  if (role === 'REVIEWER') {
+    return (
+      <AuthorityDashboard
+        projects={projects}
+        accountRequests={accountRequests}
+        onOpenQueue={onEdit}
+        onApproveAccountRequest={onApproveAccountRequest}
+        onRejectAccountRequest={onRejectAccountRequest}
+      />
+    )
+  }
+
   const totalFindings = projects.reduce((total, project) => total + getFindingCount(project), 0)
   const totalStageFindings = stages.reduce(
     (total, { key }) => total + projects.filter((project) => project[key]?.trim()).length,
@@ -926,6 +1028,126 @@ function Dashboard({ projects, onNew, onEdit, role }) {
         )}
       </section>
     </div>
+  )
+}
+
+function AuthorityDashboard({
+  projects,
+  accountRequests,
+  onOpenQueue,
+  onApproveAccountRequest,
+  onRejectAccountRequest,
+}) {
+  const awaitingReview = projects.filter((project) => project.approvalStatus === 'SUBMITTED')
+  const approved = projects.filter((project) => project.approvalStatus === 'APPROVED')
+  const returned = projects.filter((project) => project.approvalStatus === 'REJECTED')
+  const recentSubmissions = awaitingReview
+    .slice()
+    .sort((a, b) => new Date(b.submittedAt || b.updatedAt) - new Date(a.submittedAt || a.updatedAt))
+    .slice(0, 5)
+
+  return (
+    <div className="dashboard-content">
+      <section className="metric-grid authority-metric-grid" aria-label="Authority review summary">
+        <MetricCard label="All plant records" value={projects.length} detail="Research visible to Authority" icon={Leaf} />
+        <MetricCard label="Awaiting review" value={awaitingReview.length} detail="Submitted by researchers" icon={FileText} />
+        <MetricCard label="Account requests" value={accountRequests.length} detail="Authority access awaiting approval" icon={Activity} />
+        <MetricCard label="Approved" value={approved.length} detail="Research cleared for study" icon={CheckCircle2} />
+        <MetricCard label="Returned" value={returned.length} detail="Needs researcher updates" icon={Activity} />
+      </section>
+
+      <section className="recent-findings" aria-label="Submissions awaiting review">
+        <div className="recent-heading">
+          <div><p className="panel-kicker">REVIEW WORKFLOW</p><h2>Submissions awaiting review</h2></div>
+          <button className="outline-button" type="button" onClick={onOpenQueue}>Open review queue</button>
+        </div>
+        {recentSubmissions.length ? (
+          <div className="finding-list">
+            {recentSubmissions.map((project) => (
+              <article className="finding-row" key={project.id}>
+                <div className="finding-marker"><FileText size={16} /></div>
+                <div className="finding-content">
+                  <div className="finding-title"><strong>{project.species}</strong><span>{project.variety || 'Variety not specified'}</span></div>
+                  <p>{project.objective || project.explant || 'Plant research submitted for review.'}</p>
+                  <small>Submitted {new Date(project.submittedAt || project.updatedAt || project.createdAt).toLocaleDateString()}</small>
+                </div>
+                <button className="outline-button" type="button" onClick={onOpenQueue}>Review submissions</button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="recent-empty">
+            <p>No plant research is waiting for Authority review.</p>
+            <span>New submissions will appear here.</span>
+          </div>
+        )}
+      </section>
+
+      <section className="recent-findings" aria-label="Authority account requests">
+        <div className="recent-heading">
+          <div><p className="panel-kicker">ACCOUNT WORKFLOW</p><h2>Authority access requests</h2></div>
+          <span>{accountRequests.length} waiting</span>
+        </div>
+        {accountRequests.length ? (
+          <div className="review-queue">
+            {accountRequests.map((request) => (
+              <AuthorityAccountRequest
+                key={request.username}
+                request={request}
+                onApprove={onApproveAccountRequest}
+                onReject={onRejectAccountRequest}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="recent-empty">
+            <p>No Authority account requests are waiting for approval.</p>
+            <span>New requests from the sign-up page will appear here.</span>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function AuthorityAccountRequest({ request, onApprove, onReject }) {
+  const [comments, setComments] = useState('')
+
+  function submitRejection(event) {
+    event.preventDefault()
+    if (comments.trim()) onReject(request.username, comments.trim())
+  }
+
+  return (
+    <article className="review-card">
+      <div className="review-card-heading">
+        <div>
+          <p className="panel-kicker">AUTHORITY ACCESS</p>
+          <h2>{request.username}</h2>
+          <p>Requested {request.createdAt ? new Date(request.createdAt).toLocaleDateString() : 'date unavailable'}</p>
+        </div>
+        <span className="approval-badge submitted">PENDING</span>
+      </div>
+      <form onSubmit={submitRejection}>
+        <label className="review-comment-field">Reason for rejection (required to reject)
+          <textarea
+            required
+            rows={2}
+            value={comments}
+            onChange={(event) => setComments(event.target.value)}
+            placeholder="Explain why this Authority request cannot be approved."
+          />
+          {!comments.trim() && <span className="review-reject-hint">Enter a reason above to enable Reject request.</span>}
+        </label>
+        <div className="review-actions">
+          <span>Approval grants Authority review permissions.</span>
+          <div>
+            <button className="primary-button" type="button" onClick={() => onApprove(request.username)}>Approve Authority</button>
+            <button className="reject-button" type="submit" disabled={!comments.trim()}>Reject request</button>
+          </div>
+        </div>
+      </form>
+    </article>
   )
 }
 

@@ -44,19 +44,24 @@ from rag_synthesis import (
     AssistantInsight,
     AssistantProviderConfig,
     AssistantSynthesis,
+    assistant_fallback_provider_configs,
     assistant_provider_config,
     assistant_reference,
     generate_assistant_synthesis,
     verified_synthesis,
 )
 
-app = FastAPI(title="EasyCultures Research Service", version="2.0.0")
+app = FastAPI(title="Cultures Made Easy Research Service", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _provider_is_configured(provider: AssistantProviderConfig) -> bool:
+    return provider["provider"] == "ollama" or bool(provider["api_key"])
 
 
 class Extraction(BaseModel):
@@ -92,6 +97,7 @@ class ResearchAssistantRequest(BaseModel):
 # Compatibility aliases for existing tests and callers
 _plain_abstract = plain_text_from_markup
 _assistant_provider_config = assistant_provider_config
+_assistant_fallback_provider_configs = assistant_fallback_provider_configs
 _paper_identifier = paper_identifier
 _verified_synthesis = verified_synthesis
 _generate_assistant_synthesis = generate_assistant_synthesis
@@ -260,11 +266,17 @@ def _build_hormone_comparison_rows(papers: list[dict]) -> list[dict]:
 @app.get("/health")
 async def health():
     provider = _assistant_provider_config()
+    fallback_providers = _assistant_fallback_provider_configs(provider["provider"])
+    provider_configured = _provider_is_configured(provider) or any(
+        _provider_is_configured(fallback) for fallback in fallback_providers
+    )
     return {
         "status": "ok",
-        "llm_configured": bool(provider["api_key"] and os.getenv("EASYCULTURES_AI_SERVICE_TOKEN")),
+        "llm_configured": bool(
+            provider_configured and os.getenv("EASYCULTURES_AI_SERVICE_TOKEN")
+        ),
         "provider": provider["provider"],
-        "provider_model": provider["model"] if provider["api_key"] else None,
+        "provider_model": provider["model"] if _provider_is_configured(provider) else None,
         "rag_pipeline": "hybrid-v2",
     }
 
@@ -295,8 +307,12 @@ async def analyze_plant_research(
     service_token_header: Optional[str] = Header(default=None, alias="X-EasyCultures-Service-Token"),
 ):
     provider = _assistant_provider_config()
+    fallback_providers = _assistant_fallback_provider_configs(provider["provider"])
     service_token = os.getenv("EASYCULTURES_AI_SERVICE_TOKEN")
-    if provider["api_key"] and not service_token:
+    provider_configured = _provider_is_configured(provider) or any(
+        _provider_is_configured(fallback) for fallback in fallback_providers
+    )
+    if provider_configured and not service_token:
         raise HTTPException(
             status_code=503,
             detail="Configure EASYCULTURES_AI_SERVICE_TOKEN before enabling the AI provider.",
@@ -377,7 +393,7 @@ async def analyze_plant_research(
     # Step 7: Cross-paper LLM synthesis across all Top 5 papers
     synthesis: Optional[dict] = None
     provider_error_detail: Optional[str] = None
-    if top_papers and provider["api_key"]:
+    if top_papers and provider_configured:
         try:
             synthesis = await _generate_assistant_synthesis(request, top_papers)
         except HTTPException as exc:
@@ -390,6 +406,12 @@ async def analyze_plant_research(
             "abstracts, and available open-access full-text Methods/Results passages. Citations are "
             "verified against retrieved text; laboratory validation is still required before commercial scaling."
         )
+        if synthesis.get("_provider_fallback"):
+            analysis_message += (
+                f" The configured {synthesis['_provider_fallback']} provider was unavailable; "
+                f"verified synthesis was generated with the {synthesis['_provider']} model "
+                f"{synthesis.get('_model', 'unknown')}."
+            )
     elif not top_papers:
         analysis_status = "no_evidence"
         analysis_message = (
@@ -406,9 +428,10 @@ async def analyze_plant_research(
         analysis_status = "model_not_configured"
         analysis_message = (
             "The AI provider is not configured, so these top papers have not been synthesized into "
-            "a practical cross-paper plan or business recommendations. Configure a local Ollama model "
-            "or a supported server-side model provider, set EASYCULTURES_AI_SERVICE_TOKEN for both services, "
-            "and restart them."
+            "a practical cross-paper plan or business recommendations. Configure OLLAMA_API_KEY for "
+            "Ollama Cloud, SATQUERY_OLLAMA_URL for a reachable Ollama server, CLOUDFLARE_ACCOUNT_ID "
+            "and CLOUDFLARE_API_TOKEN for Cloudflare Workers AI, MISTRAL_API_KEY for Mistral, or "
+            "HF_TOKEN with available Hugging Face Inference Providers credits."
         )
 
     return {
@@ -443,7 +466,9 @@ async def analyze_plant_research(
         "analysis": {
             "status": analysis_status,
             "error": provider_error_detail,
-            "model": provider["model"] if synthesis is not None else None,
+            "model": synthesis.get("_model", provider["model"]) if synthesis is not None else None,
+            "provider": synthesis.get("_provider", provider["provider"]) if synthesis is not None else None,
+            "fallback_from": synthesis.get("_provider_fallback") if synthesis is not None else None,
             "message": analysis_message,
             "summary": synthesis["summary"] if synthesis is not None else None,
             "summary_citations": synthesis["summary_citations"] if synthesis is not None else [],

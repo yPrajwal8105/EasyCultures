@@ -45,13 +45,16 @@ public class AccountController {
         account.setUsername(username);
         account.setPasswordHash(passwordEncoder.encode(request.password()));
         account.setRequestedRole(request.requestedRole());
-        account.setRole(request.requestedRole());
-        account.setStatus("ACTIVE");
+        boolean authorityRequest = "REVIEWER".equals(request.requestedRole());
+        account.setRole(authorityRequest ? "STUDENT" : request.requestedRole());
+        account.setStatus(authorityRequest ? "PENDING" : "ACTIVE");
         accounts.save(account);
         return Map.of(
             "username", username,
-            "status", "ACTIVE",
-            "message", "Your account is ready. You can sign in now."
+            "status", account.getStatus(),
+            "message", authorityRequest
+                ? "Your Authority account request was sent for approval. You can sign in after an existing Authority approves it."
+                : "Your account is ready. You can sign in now."
         );
     }
 
@@ -59,6 +62,7 @@ public class AccountController {
     @PreAuthorize("hasRole('REVIEWER')")
     public List<Map<String, Object>> pendingAccountRequests() {
         return accounts.findByStatusOrderByCreatedAtAsc("PENDING").stream()
+            .filter(account -> "REVIEWER".equals(account.getRequestedRole()))
             .map(this::accountSummary)
             .toList();
     }
@@ -98,6 +102,9 @@ public class AccountController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account request not found"));
         if (!"PENDING".equals(account.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This account request has already been reviewed");
+        }
+        if (!"REVIEWER".equals(account.getRequestedRole())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only Authority account requests can be reviewed here");
         }
         return account;
     }

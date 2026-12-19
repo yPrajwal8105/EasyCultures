@@ -16,15 +16,30 @@ services:
     ports:
       - "8000:8000"
     environment:
+      EASYCULTURES_LLM_PROVIDER: ${EASYCULTURES_LLM_PROVIDER:-mistral}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
+      MISTRAL_BASE_URL: ${MISTRAL_BASE_URL:-https://api.mistral.ai/v1}
+      EASYCULTURES_OLLAMA_FALLBACK: ${EASYCULTURES_OLLAMA_FALLBACK:-true}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-https://ollama.com/api}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gpt-oss:20b}
+      SATQUERY_OLLAMA_MODEL: ${SATQUERY_OLLAMA_MODEL:-qwen2.5vl:3b}
+      SATQUERY_OLLAMA_URL: ${SATQUERY_OLLAMA_URL:-http://host.docker.internal:11434}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_MODEL: ${CLOUDFLARE_MODEL:-@cf/qwen/qwen3.8-27b}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_MODELS: ${HF_MODELS:-Qwen/Qwen4-35B-A3B:deepinfra,deepseek-ai/DeepSeek-V4.1-Flash-1214:deepinfra,mistralai/NemoChonk-Nano-95B-A7B-Preview:mistral}
+      HF_BASE_URL: ${HF_BASE_URL:-https://router.huggingface.co/v1}
       EASYCULTURES_AI_SERVICE_TOKEN: ${EASYCULTURES_AI_SERVICE_TOKEN:-}
   frontend:
     build: ./frontend
     ports:
       - "5173:80"
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai:8000}
 
 volumes:
   easycultures-data:

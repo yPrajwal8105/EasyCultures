@@ -1,0 +1,13 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.git
+.DS_Store
+backend/data
+**/node_modules
+**/target
+**/dist
+**/__pycache__
+**/.venv
+**/.pytest_cache
